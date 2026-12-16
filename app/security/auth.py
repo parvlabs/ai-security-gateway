@@ -6,11 +6,12 @@ from app.database import db
 security_bearer = HTTPBearer(auto_error=False)
 
 class AuthenticatedApp:
-    def __init__(self, app_id: str, app_name: str, rpm_limit: int, tpm_limit: int):
+    def __init__(self, app_id: str, app_name: str, rpm_limit: int, tpm_limit: int, api_key: str = ""):
         self.app_id = app_id
         self.app_name = app_name
         self.rpm_limit = rpm_limit
         self.tpm_limit = tpm_limit
+        self.api_key = api_key
 
 async def get_authenticated_app(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer)) -> AuthenticatedApp:
     token = None
@@ -43,7 +44,8 @@ async def get_authenticated_app(request: Request, credentials: Optional[HTTPAuth
                 app_id="ephemeral-app",
                 app_name="Ephemeral Client",
                 rpm_limit=60,
-                tpm_limit=100000
+                tpm_limit=100000,
+                api_key=token
             )
         raise HTTPException(
             status_code=403,
@@ -54,5 +56,6 @@ async def get_authenticated_app(request: Request, credentials: Optional[HTTPAuth
         app_id=app_record["app_id"],
         app_name=app_record["app_name"],
         rpm_limit=app_record["rpm_limit"],
-        tpm_limit=app_record["tpm_limit"]
+        tpm_limit=app_record["tpm_limit"],
+        api_key=token
     )
