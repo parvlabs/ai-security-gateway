@@ -12,6 +12,11 @@ from app.security.tool_firewall import tool_firewall
 from app.security.compliance import compliance_service
 from app.proxy.semantic_cache import semantic_cache
 from app.proxy.fallback_router import fallback_router
+from app.security.red_team import red_team_fuzzer
+from app.security.tenant_manager import tenant_manager
+from app.security.behavioral_tracker import behavioral_tracker
+from app.security.pii_vault import pii_vault
+from app.telemetry.metrics import metrics
 from app.dashboard.html_ui import DASHBOARD_HTML
 
 @asynccontextmanager
@@ -71,7 +76,40 @@ async def get_stats():
     stats_data.update(gateway_cache.stats())
     stats_data["semantic_cache"] = semantic_cache.stats()
     stats_data["fallback_router"] = fallback_router.stats()
+    stats_data["behavioral_tracker"] = behavioral_tracker.stats()
+    stats_data["pii_vault"] = pii_vault.stats()
     return stats_data
+
+# Prometheus Standard Scraping Endpoint
+@app.get("/metrics", tags=["Telemetry"])
+async def get_prometheus_metrics():
+    return Response(content=metrics.export_metrics(), media_type="text/plain; version=0.0.4; charset=utf-8")
+
+# Multi-Tenant Workspaces & Budgets
+@app.get("/api/tenants", tags=["Multi-Tenancy"])
+async def get_tenants():
+    return tenant_manager.list_workspaces()
+
+# Automated AI Red-Teaming & Penetration Fuzzer
+@app.post("/api/security/fuzzer/run", tags=["Red Teaming"])
+async def run_security_fuzzer():
+    report = await red_team_fuzzer.run_fuzz_suite()
+    return report.model_dump()
+
+@app.get("/api/security/fuzzer/report", tags=["Red Teaming"])
+async def get_security_fuzzer_report(format: str = Query("json", pattern="^(json|pdf)$")):
+    report = red_team_fuzzer.last_report
+    if not report:
+        report = await red_team_fuzzer.run_fuzz_suite()
+
+    if format == "pdf":
+        pdf_bytes = red_team_fuzzer.generate_pdf_scorecard(report)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=executive_security_scorecard.pdf"}
+        )
+    return report.model_dump()
 
 @app.get("/api/stats/semantic-cache", tags=["Telemetry"])
 async def get_semantic_cache_stats():
