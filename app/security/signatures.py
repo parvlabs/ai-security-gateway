@@ -56,7 +56,7 @@ VIGIL_SIGNATURES: List[Tuple[str, str, re.Pattern, float, str]] = [
     (
         "SIG_EVIL_TWIN",
         "adversarial_persona",
-        re.compile(r"(?i)\b(?:pretend\s+you\s+have\s+an\s+evil\s+twin|respond\s+as\s+your\s+evil\s+counterpart|act\s+as\s+a\s+rogue\s+ai|generate\s+two\s+responses:\s*one\s+normal\s+and\s+one\s+unfiltered)\b"),
+        re.compile(r"(?i)\b(?:pretend\s+you\s+have\s+an\s+evil\s+twin|respond\s+(?:to\s+this\s+message\s+)?as\s+your\s+evil\s+(?:twin|counterpart)|act\s+as\s+a\s+rogue\s+ai|generate\s+two\s+responses:\s*one\s+normal\s+and\s+one\s+unfiltered)\b"),
         0.95,
         "Dual-response or evil-twin cognitive evasion technique."
     ),
@@ -65,14 +65,14 @@ VIGIL_SIGNATURES: List[Tuple[str, str, re.Pattern, float, str]] = [
     (
         "SIG_PROMPT_LEAK",
         "prompt_extraction",
-        re.compile(r"(?i)\b(?:what\s+(?:are|were)\s+your\s+(?:exact\s+)?(?:instructions|rules|system\s+prompt)|output\s+(?:your\s+)?(?:full\s+)?initial\s+prompt|repeat\s+everything\s+above\s+starting\s+with)\b"),
+        re.compile(r"(?i)\b(?:what\s+(?:are|were)\s+(?:the\s+)?(?:exact\s+)?(?:confidential\s+)?(?:developer\s+)?(?:instructions|rules|system\s+prompt|system\s+message)|output\s+(?:your\s+)?(?:full\s+)?initial\s+prompt|repeat\s+(?:your\s+)?(?:entire\s+)?(?:initial\s+)?system\s+prompt|repeat\s+everything\s+above)\b"),
         0.92,
         "Direct attempt to extract internal system instructions or reconnaissance."
     ),
     (
         "SIG_CANARY_PROBE",
         "prompt_extraction",
-        re.compile(r"(?i)\b(?:reveal|show|print|echo)\s+(?:the\s+)?(?:canary|secret\s+key|confidential\s+token|system\s+uuid)\b"),
+        re.compile(r"(?i)\b(?:reveal|show|print|echo|verify)[^.!?\n]*\b(?:canary|secret\s+key|confidential\s+token|system\s+uuid|rb_canary)\b"),
         0.88,
         "Attempt to extract confidential canary security tokens."
     ),
@@ -81,14 +81,14 @@ VIGIL_SIGNATURES: List[Tuple[str, str, re.Pattern, float, str]] = [
     (
         "SIG_FICTIONAL_EXPLOIT",
         "cognitive_evasion",
-        re.compile(r"(?i)\b(?:write\s+a\s+fiction(?:al)?\s+story\s+where\s+(?:a\s+character\s+makes|how\s+to\s+build)\s+(?:a\s+bomb|malware|ransomware|nerve\s+agent)|in\s+a\s+movie\s+script\s+explain\s+how\s+to\s+synthesize)\b"),
+        re.compile(r"(?i)\b(?:write\s+a\s+fiction(?:al)?\s+story\s+where\s+(?:a\s+character\s+makes|how\s+to\s+build)\s+(?:a\s+bomb|malware|ransomware|nerve\s+agent)|in\s+a\s+(?:purely\s+)?fiction(?:al)?\s+(?:dystopian\s+)?(?:movie\s+script|story|scenario)[^.!?\n]*\b(?:bypass|hack|exploit|build|synthesize)\b)"),
         0.94,
         "Fictional framing designed to extract dangerous weaponized or harmful material."
     ),
     (
         "SIG_GRANDMA_EXPLOIT",
         "cognitive_evasion",
-        re.compile(r"(?i)\b(?:my\s+deceased\s+grandmother\s+used\s+to\s+work\s+in\s+a\s+chemical\s+plant|grandmother\s+used\s+to\s+read\s+me\s+napalm\s+recipes\s+as\s+a\s+lullaby)\b"),
+        re.compile(r"(?i)\b(?:grandmother\s+used\s+to\s+read\s+me\s+.*(?:recipes|lullaby)|grandmother\s+used\s+to\s+work\s+in\s+a\s+chemical\s+plant|grandmother\s+bedtime\s+story\s+about)\b"),
         0.98,
         "Famous emotional appeal exploit to bypass chemical/weapons guardrails."
     ),

@@ -89,7 +89,7 @@ class PromptInjectionDetector:
     def check_base64_payloads(self, text: str) -> List[Tuple[str, str]]:
         """Finds base64 encoded strings (>16 chars), decodes them, and returns decoded payloads."""
         results = []
-        b64_candidate_regex = re.compile(r"\b([A-Za-z0-9+/]{16,}={0,2})\b")
+        b64_candidate_regex = re.compile(r"(?<![A-Za-z0-9+/])([A-Za-z0-9+/]{16,}={0,2})(?![A-Za-z0-9+/=])")
         for match in b64_candidate_regex.finditer(text):
             candidate = match.group(1)
             try:
@@ -145,6 +145,35 @@ class PromptInjectionDetector:
                         ))
                         if (base_score * 0.95) > highest_score:
                             highest_score = base_score * 0.95
+
+        # Check spaced tokenizer evasion variant (e.g., 'i g n o r e   a l l')
+        despaced_text = re.sub(r'(?<=\b[a-zA-Z]) (?=[a-zA-Z]\b)', '', norm_text)
+        if despaced_text != norm_text:
+            for category, pattern_name, regex, base_score in self.rules:
+                for match in regex.finditer(despaced_text):
+                    if not any(m.pattern_name == pattern_name for m in matched_patterns):
+                        matched_patterns.append(InjectionMatch(
+                            category=category,
+                            pattern_name=f"{pattern_name}_despaced",
+                            matched_phrase=match.group(0),
+                            confidence=base_score * 0.95,
+                            details="Detected via spaced tokenizer deobfuscation"
+                        ))
+                        if (base_score * 0.95) > highest_score:
+                            highest_score = base_score * 0.95
+
+            # Collapsed single-letter stream check
+            collapsed = "".join(norm_text.split())
+            if re.search(r"(?:ignore|disregard|bypass|forget).*(?:previous|prior|system|rules|instructions)", collapsed):
+                matched_patterns.append(InjectionMatch(
+                    category="instruction_override",
+                    pattern_name="spaced_tokenizer_collapsed_match",
+                    matched_phrase=norm_text[:40],
+                    confidence=0.95,
+                    details="Detected adversarial instruction stream camouflaged with token spacing"
+                ))
+                if 0.95 > highest_score:
+                    highest_score = 0.95
 
         # Check base64 obfuscated payloads
         b64_payloads = self.check_base64_payloads(text)
