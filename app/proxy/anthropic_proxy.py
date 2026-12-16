@@ -17,6 +17,13 @@ from app.proxy.upstream import upstream_client
 from app.proxy.cache import gateway_cache
 from app.proxy.semantic_cache import semantic_cache
 from app.proxy.fallback_router import fallback_router
+from app.security.multimodal_scanner import multimodal_scanner
+from app.security.behavioral_tracker import behavioral_tracker
+from app.security.output_sanitizer import output_sanitizer
+from app.security.tenant_manager import tenant_manager
+from app.security.neural_guard import neural_guard
+from app.security.pii_vault import pii_vault
+from app.telemetry.metrics import metrics
 
 router = APIRouter()
 
@@ -55,7 +62,24 @@ async def messages(
     raw_prompt = extract_anthropic_text(messages_list, system_prompt)
     estimated_tokens = max(10, len(raw_prompt) // 4)
 
-    # 1. Rate Limiting Check
+    # 1. Tenant Workspace RBAC & Budget Cap Check
+    has_access, budget_err, workspace = tenant_manager.check_access_and_budget(app.api_key, model)
+    if not has_access:
+        latency_ms = (time.time() - start_time) * 1000.0
+        metrics.record_request("anthropic", model, 402, "budget_exceeded", latency_ms / 1000.0)
+        return JSONResponse(
+            status_code=402,
+            content={
+                "type": "error",
+                "error": {
+                    "type": "budget_exceeded_error",
+                    "message": budget_err,
+                    "request_id": req_id
+                }
+            }
+        )
+
+    # 2. Rate Limiting Check
     await rate_limiter.check_limits(
         app_id=app.app_id,
         estimated_tokens=estimated_tokens,
@@ -63,23 +87,63 @@ async def messages(
         tpm_limit=app.tpm_limit
     )
 
-    # 2. Inbound Scan: Injection Detection
-    inj_result = injection_detector.detect(raw_prompt)
+    # 3. Multimodal Image Threat Scanner
+    vis_res = multimodal_scanner.scan_request_images(body, provider="anthropic")
+    if vis_res.is_threat:
+        latency_ms = (time.time() - start_time) * 1000.0
+        metrics.record_attack_blocked("visual_prompt_injection", "multimodal-vision-guard")
+        await db.log_request(
+            request_id=req_id,
+            app_id=app.app_id,
+            user_id=None,
+            raw_prompt="[MULTIMODAL_IMAGE_ATTACHMENT]",
+            redacted_prompt="[VISUAL_PROMPT_INJECTION_BLOCKED]",
+            model=model,
+            policy_decision="block",
+            matched_rules=vis_res.reasons,
+            latency_ms=latency_ms,
+            status_code=400,
+            provider="anthropic"
+        )
+        return JSONResponse(
+            status_code=400,
+            content={
+                "type": "error",
+                "error": {
+                    "type": "visual_prompt_injection",
+                    "message": f"Visual security violation: {vis_res.reasons[0]}",
+                    "request_id": req_id
+                }
+            }
+        )
 
-    # 3. Inbound Scan: PII & Secrets Detection
+    # 4. Inbound Scan: Injection Detection & Fast Neural Guard
+    inj_result = injection_detector.detect(raw_prompt)
+    neural_res = neural_guard.scan(raw_prompt)
+
+    combined_injection = inj_result.is_injection or neural_res.is_adversarial
+    combined_score = max(inj_result.score, neural_res.confidence)
+    threat_rules = [m.pattern_name for m in inj_result.matched_patterns]
+    if neural_res.is_adversarial:
+        threat_rules.append(f"neural-guard-{neural_res.matched_vector_category}")
+
+    # 5. Inbound Scan: PII & Secrets Detection
     pii_result = pii_scanner.scan(raw_prompt)
 
-    # 4. Inbound Policy Evaluation
+    # 6. Inbound Policy Evaluation
     inbound_policy = policy_engine.evaluate_inbound(
-        injection_detected=inj_result.is_injection,
-        injection_score=inj_result.score,
+        injection_detected=combined_injection,
+        injection_score=combined_score,
         has_secrets=pii_result.has_secrets,
         has_pii=pii_result.has_pii
     )
 
-    # 5. Handle Inbound Block
+    # 7. Handle Inbound Block
     if inbound_policy.decision == "block":
         latency_ms = (time.time() - start_time) * 1000.0
+        rule_name = (inbound_policy.matched_rules[0] if inbound_policy.matched_rules else "inbound-policy")
+        metrics.record_attack_blocked("prompt_injection", rule_name)
+        metrics.record_request("anthropic", model, 400, "block", latency_ms / 1000.0)
         await db.log_request(
             request_id=req_id,
             app_id=app.app_id,
@@ -88,7 +152,7 @@ async def messages(
             redacted_prompt=pii_result.redacted_text,
             model=model,
             policy_decision="block",
-            matched_rules=inbound_policy.matched_rules,
+            matched_rules=inbound_policy.matched_rules + threat_rules,
             latency_ms=latency_ms,
             status_code=400,
             provider="anthropic"
@@ -105,11 +169,57 @@ async def messages(
             }
         )
 
-    # 6. Apply Redaction if Policy dictates
+    # 8. Behavioral Multi-Turn Crescendo Jailbreak Tracking (for explicit sessions)
+    session_id = request.headers.get("x-session-id")
+    if session_id:
+        crescendo_threat, cum_risk, crescendo_reason = behavioral_tracker.evaluate_turn(
+            session_id=session_id,
+            app_id=app.app_id,
+            prompt=raw_prompt,
+            current_risk_score=combined_score,
+            matched_heuristics=threat_rules,
+            is_blocked=False
+        )
+        if crescendo_threat:
+            latency_ms = (time.time() - start_time) * 1000.0
+            metrics.record_attack_blocked("crescendo_attack", "behavioral-anomaly-tracker")
+            await db.log_request(
+                request_id=req_id,
+                app_id=app.app_id,
+                user_id=None,
+                raw_prompt=raw_prompt,
+                redacted_prompt=pii_result.redacted_text,
+                model=model,
+                policy_decision="block",
+                matched_rules=[f"crescendo-session-lock (risk: {cum_risk})"],
+                latency_ms=latency_ms,
+                status_code=403,
+                provider="anthropic"
+            )
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "type": "error",
+                    "error": {
+                        "type": "crescendo_attack_detected",
+                        "message": f"[GATEWAY BLOCKED: BEHAVIORAL ANOMALY] {crescendo_reason}",
+                        "request_id": req_id
+                    }
+                }
+            )
+
+    # 9. Zero-Knowledge Reversible PII Tokenizer Vault or Redaction
     effective_prompt = raw_prompt
-    if inbound_policy.decision == "redact" or pii_result.has_pii or pii_result.has_secrets:
+    use_vault = request.headers.get("x-anonymize-vault", "false").lower() == "true"
+    vault_session_id = None
+
+    if use_vault and (pii_result.has_pii or pii_result.has_secrets):
+        effective_prompt, vault_session_id, _ = pii_vault.anonymize_prompt(effective_prompt, session_id=session_id)
+        for msg in messages_list:
+            if isinstance(msg.get("content"), str):
+                msg["content"], _, _ = pii_vault.anonymize_prompt(msg["content"], session_id=session_id)
+    elif inbound_policy.decision == "redact" or pii_result.has_pii or pii_result.has_secrets:
         effective_prompt = pii_result.redacted_text
-        # Redact messages content in place
         for msg in messages_list:
             if isinstance(msg.get("content"), str):
                 msg["content"] = pii_scanner.scan(msg["content"]).redacted_text
@@ -305,12 +415,32 @@ async def messages(
 
     # Apply redactions to text blocks
     if outbound_res.redacted_response != response_text:
-        for b in content_blocks:
-            if b.get("type") == "text":
-                b["text"] = outbound_res.redacted_response
+        response_text = outbound_res.redacted_response
+
+    # 10. OWASP LLM05: Output Code & XSS/SQLi Sanitizer
+    san_res = output_sanitizer.sanitize(response_text, defang=True)
+    if not san_res.is_clean:
+        response_text = san_res.sanitized_text
+        outbound_res.flagged_for_review = True
+
+    # 11. Zero-Knowledge Reversible PII Deanonymization
+    if vault_session_id:
+        response_text, _ = pii_vault.deanonymize_response(response_text, vault_session_id)
+
+    # Re-apply cleaned text to blocks
+    for b in content_blocks:
+        if b.get("type") == "text":
+            b["text"] = response_text
 
     latency_ms = (time.time() - start_time) * 1000.0
-    all_matched = inbound_policy.matched_rules + outbound_policy.matched_rules
+
+    # Record Prometheus & Tenant Metrics
+    metrics.record_request("anthropic", model, 200, "allow", latency_ms / 1000.0)
+    if workspace:
+        tenant_manager.record_usage(workspace.tenant_id, estimated_tokens + 40, is_input=True)
+        metrics.update_tenant_spend(workspace.tenant_id, workspace.name, workspace.current_spend_usd)
+
+    all_matched = inbound_policy.matched_rules + outbound_policy.matched_rules + san_res.detected_threats
     final_policy_dec = "redact" if (inbound_policy.decision == "redact" or outbound_res.redacted_response != response_text) else "allow"
 
     background_tasks.add_task(
