@@ -118,4 +118,11 @@ class SemanticResponseCache:
             "similarity_threshold": self.similarity_threshold
         }
 
+    def clear(self) -> int:
+        """Flush all semantic cache entries and reset the TF-IDF matrix."""
+        count = len(self.entries)
+        self.entries.clear()
+        self.tfidf_matrix = None
+        return count
+
 semantic_cache = SemanticResponseCache()

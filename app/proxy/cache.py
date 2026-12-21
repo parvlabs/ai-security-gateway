@@ -62,4 +62,10 @@ class ResponseCache:
             "estimated_usd_saved": round(estimated_usd_saved, 4)
         }
 
+    def clear(self) -> int:
+        """Flush all cached entries and return the count removed."""
+        count = len(self._cache)
+        self._cache.clear()
+        return count
+
 gateway_cache = ResponseCache()
