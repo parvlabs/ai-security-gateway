@@ -60,12 +60,16 @@ async def dashboard():
 # Gateway Health Check
 @app.get("/api/health", tags=["Health"])
 async def health():
+    from app.security.canary_service import canary_manager
     return {
         "status": "healthy",
         "service": "ai-security-gateway",
+        "version": app.version,
         "mock_upstream": settings.ENABLE_MOCK_UPSTREAM,
         "openai_configured": bool(settings.OPENAI_API_KEY),
-        "anthropic_configured": bool(settings.ANTHROPIC_API_KEY)
+        "anthropic_configured": bool(settings.ANTHROPIC_API_KEY),
+        "policy_rules_loaded": len(policy_engine.rules),
+        "active_canaries": canary_manager.active_count()
     }
 
 # Gateway Metrics & Stats
