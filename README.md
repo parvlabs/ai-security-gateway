@@ -273,6 +273,9 @@ python -m tests.run_all_checkpoints
 
 # Run Advanced Enterprise Verification (Semantic Cache, Circuit Breaker, Webhooks, Compliance, Token Killer)
 python -m tests.test_advanced_features
+
+# Run Frontier Security Verification (Red-Team Fuzzer, Multimodal Vision, Crescendo, LLM05, Prometheus, RBAC, PII Vault)
+python -m tests.test_all_new_features
 ```
 
 ### Automated Benchmark Results
