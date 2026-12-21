@@ -123,6 +123,17 @@ async def get_semantic_cache_stats():
 async def get_fallback_router_stats():
     return fallback_router.stats()
 
+@app.post("/api/cache/clear", tags=["Telemetry"])
+async def clear_caches():
+    from app.proxy.cache import gateway_cache
+    exact_cleared = gateway_cache.clear()
+    semantic_cleared = semantic_cache.clear()
+    return {
+        "status": "cleared",
+        "exact_entries_removed": exact_cleared,
+        "semantic_entries_removed": semantic_cleared
+    }
+
 # Gateway Audit Log Feed
 @app.get("/api/audit-logs", tags=["Telemetry"])
 async def get_audit_logs(limit: int = 50):
