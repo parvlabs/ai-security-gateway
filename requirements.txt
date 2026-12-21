@@ -9,3 +9,7 @@ python-dotenv>=1.0.1
 openai>=1.14.0
 scikit-learn>=1.4.0
 numpy>=1.26.0
+prometheus-client>=0.20.0
+reportlab>=4.1.0
+pillow>=10.3.0
+opencv-python>=4.9.0
