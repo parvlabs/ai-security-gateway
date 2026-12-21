@@ -4,9 +4,8 @@ Generates request-scoped secret canary tokens embedded into prompts to detect
 indirect prompt injection, model instruction leakage, and data exfiltration.
 """
 
-import uuid
 import secrets
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 import time
 
 class CanaryManager:
@@ -35,5 +34,10 @@ class CanaryManager:
         expired = [t for t, (_, created) in self.active_canaries.items() if now - created > self.ttl]
         for t in expired:
             self.active_canaries.pop(t, None)
+
+    def active_count(self) -> int:
+        """Return count of currently active non-expired canary tokens."""
+        self._cleanup()
+        return len(self.active_canaries)
 
 canary_manager = CanaryManager()
