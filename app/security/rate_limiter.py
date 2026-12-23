@@ -71,4 +71,12 @@ class RateLimiter:
                 }
             )
 
+    def stats(self) -> Dict[str, object]:
+        """Return active rate-limiter bucket counts and abuse telemetry."""
+        return {
+            "tracked_apps": len(self.app_buckets),
+            "total_rate_limit_blocks": sum(self.abuse_counter.values()),
+            "abuse_by_app": dict(self.abuse_counter)
+        }
+
 rate_limiter = RateLimiter()
