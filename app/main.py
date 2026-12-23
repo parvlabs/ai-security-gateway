@@ -134,6 +134,17 @@ async def get_rate_limiter_stats():
     from app.security.rate_limiter import rate_limiter
     return rate_limiter.stats()
 
+@app.delete("/api/sessions/{session_id}", tags=["Security"])
+async def reset_session_state(session_id: str):
+    behavioral_cleared = behavioral_tracker.reset_session(session_id)
+    vault_cleared = pii_vault.clear_session(session_id)
+    return {
+        "status": "cleared",
+        "session_id": session_id,
+        "behavioral_session_removed": behavioral_cleared,
+        "vault_session_removed": vault_cleared
+    }
+
 @app.post("/api/cache/clear", tags=["Telemetry"])
 async def clear_caches():
     from app.proxy.cache import gateway_cache
