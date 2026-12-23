@@ -123,6 +123,12 @@ async def get_semantic_cache_stats():
 async def get_fallback_router_stats():
     return fallback_router.stats()
 
+@app.post("/api/circuits/{provider}/reset", tags=["Telemetry"])
+async def reset_provider_circuit(provider: str):
+    if not fallback_router.reset_circuit(provider):
+        raise HTTPException(status_code=404, detail=f"Provider '{provider}' not found.")
+    return {"status": "reset", "provider": provider, "state": "CLOSED"}
+
 @app.post("/api/cache/clear", tags=["Telemetry"])
 async def clear_caches():
     from app.proxy.cache import gateway_cache
