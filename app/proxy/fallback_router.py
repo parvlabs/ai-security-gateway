@@ -95,4 +95,11 @@ class FallbackRouter:
             "recent_fallbacks": self.fallback_events[-5:]
         }
 
+    def reset_circuit(self, provider: str) -> bool:
+        """Manually reset a provider's circuit breaker back to CLOSED."""
+        if provider in self.circuits:
+            self.circuits[provider].record_success()
+            return True
+        return False
+
 fallback_router = FallbackRouter()
