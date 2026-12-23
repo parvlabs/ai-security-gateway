@@ -141,4 +141,8 @@ class BehavioralSessionTracker:
             "total_crescendo_blocks": self.total_crescendo_blocks
         }
 
+    def reset_session(self, session_id: str) -> bool:
+        """Remove and unlock a tracked session by ID."""
+        return self.sessions.pop(session_id, None) is not None
+
 behavioral_tracker = BehavioralSessionTracker()
