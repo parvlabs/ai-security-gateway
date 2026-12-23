@@ -276,6 +276,9 @@ python -m tests.test_advanced_features
 
 # Run Frontier Security Verification (Red-Team Fuzzer, Multimodal Vision, Crescendo, LLM05, Prometheus, RBAC, PII Vault)
 python -m tests.test_all_new_features
+
+# Run Admin & Control-Plane Endpoint Tests
+python -m tests.test_admin_endpoints
 ```
 
 ### Automated Benchmark Results
