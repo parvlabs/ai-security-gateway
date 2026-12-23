@@ -146,4 +146,12 @@ class TenantManager:
             })
         return results
 
+    def reset_spend(self, tenant_id: str) -> bool:
+        """Reset current monthly spend for a workspace (e.g. new billing cycle)."""
+        ws = self.workspaces.get(tenant_id)
+        if not ws:
+            return False
+        ws.current_spend_usd = 0.0
+        return True
+
 tenant_manager = TenantManager()
