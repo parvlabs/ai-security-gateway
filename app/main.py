@@ -129,6 +129,11 @@ async def reset_provider_circuit(provider: str):
         raise HTTPException(status_code=404, detail=f"Provider '{provider}' not found.")
     return {"status": "reset", "provider": provider, "state": "CLOSED"}
 
+@app.get("/api/rate-limiter/stats", tags=["Telemetry"])
+async def get_rate_limiter_stats():
+    from app.security.rate_limiter import rate_limiter
+    return rate_limiter.stats()
+
 @app.post("/api/cache/clear", tags=["Telemetry"])
 async def clear_caches():
     from app.proxy.cache import gateway_cache
