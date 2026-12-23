@@ -105,4 +105,8 @@ class PIIVault:
             "total_restored_entities": self.total_restored_entities
         }
 
+    def clear_session(self, session_id: str) -> bool:
+        """Purge reversible PII token mappings for a given session ID."""
+        return self.sessions.pop(session_id, None) is not None
+
 pii_vault = PIIVault()
